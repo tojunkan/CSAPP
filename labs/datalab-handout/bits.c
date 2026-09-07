@@ -325,8 +325,23 @@ int howManyBits(int x) {
  *   Rating: 4
  */
 unsigned floatScale2(unsigned uf) {
-	int exp = 0xff << 23;
-	return 2;
+	unsigned exp_mock = 0xff << 23;
+	unsigned exp = (uf & exp_mock);
+	
+	int nan = !(~exp+1 + exp_mock);
+	int normalized = !exp;
+	int norm_pred = ~0x0 + normalized;
+	// if uf is a normalized number, then norm_pred is 0xffff....
+	// else then norm_pred is 0x0.
+	int nan_pred = ~0x0 + nan;
+	// if uf is a nan, then nan_pred is 0x0;
+	// else then nan_pred is 0xffff....
+	
+	mantissa = norm_pred & mantissa | ~norm_pred & (mantissa << 1);
+	exp = norm_pred & 
+	
+	unsigned ans;
+	return nan ;
 }
 /* 
  * floatFloat2Int - Return bit-level equivalent of expression (int) f
