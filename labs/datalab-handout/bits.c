@@ -240,10 +240,17 @@ int conditional(int x, int y, int z) {
  *   Rating: 3
  */
 int isLessOrEqual(int x, int y) {
-	int diff = y + ~x + 1;
-	int less = ~(diff>>31) + 1;
-	int zero = !diff;
-	return less | zero;
+        int neg_x = ~x + 1;
+        int diff = y + neg_x;
+        int less = diff>>31;
+	int x_sgn = x >> 31;
+	int y_sgn = y >> 31;
+        int overflow = (x_sgn ^ y_sgn) & (less ^ y_sgn);
+        //overflow is 0xffffffff if overflow has happened;
+        //otherwise is 0x0.
+        //
+        int ans = ~(overflow ^ less) & 1;
+        return  ans;
 }
 //4
 /* 
@@ -325,23 +332,30 @@ int howManyBits(int x) {
  *   Rating: 4
  */
 unsigned floatScale2(unsigned uf) {
-	unsigned exp_mock = 0xff << 23;
-	unsigned exp = (uf & exp_mock);
-	
-	int nan = !(~exp+1 + exp_mock);
-	int normalized = !exp;
-	int norm_pred = ~0x0 + normalized;
-	// if uf is a normalized number, then norm_pred is 0xffff....
-	// else then norm_pred is 0x0.
-	int nan_pred = ~0x0 + nan;
-	// if uf is a nan, then nan_pred is 0x0;
-	// else then nan_pred is 0xffff....
-	
-	mantissa = norm_pred & mantissa | ~norm_pred & (mantissa << 1);
-	exp = norm_pred & 
-	
-	unsigned ans;
-	return nan ;
+	int shift = 0xff << 23;			/*0x7f800000*/
+	int fmask = ~shift;
+
+	int exp = (uf >> 23) & 0xff;
+	int frac = uf & fmask;			/*sign will override.*/
+	int sign = uf & (0x1 << 31);
+
+	/*predications:*/
+	int is_zero = !exp;
+	int is_nonzero = !is_zero;
+	int carry = (frac >> 22) & 1;
+	int is_special = !(exp ^ 0xff);
+
+	int addend = (is_nonzero | carry) & ~is_special;
+	int new_exp = exp + addend;
+
+	int frac_mul = (frac << is_zero) & fmask;
+
+	int is_overflow = !(exp ^ 0xfe);
+	int mask_ov = ~is_overflow + 1;
+	int ov_clear = mask_ov & frac;
+	int new_frac = frac_mul & ~ov_clear;
+
+	return sign | (new_exp << 23) | new_frac;
 }
 /* 
  * floatFloat2Int - Return bit-level equivalent of expression (int) f
@@ -356,7 +370,22 @@ unsigned floatScale2(unsigned uf) {
  *   Rating: 4
  */
 int floatFloat2Int(unsigned uf) {
-  return 2;
+        int exp = (uf >> 23) & 0xff;                    //exp \in [0, 255]
+
+        int under = (exp + ~126)>>31;
+        int over = ~((exp + ~158)>>31);         //should do ~over then becomes the real over flag value
+        int valid = ~(under | over);
+
+        unsigned frac = uf << 8;                        //sign will override.
+        int sign_mask = 1u<<31;
+        unsigned sign = uf >> 31;
+        int num_mask = ~sign + 1;
+        int ans;
+        exp += ~(0x7e);
+        frac |= sign_mask;
+        frac >>= (32 + ~exp);
+        ans = (frac ^ num_mask) + sign;
+        return (ans & valid) | (0x80000000 & over);
 }
 /* 
  * floatPower2 - Return bit-level equivalent of the expression 2.0^x
@@ -372,5 +401,14 @@ int floatFloat2Int(unsigned uf) {
  *   Rating: 4
  */
 unsigned floatPower2(int x) {
-    return 2;
+	int sign, a, b, clamp_a, clamp_b;
+	sign = x >> 31;
+       	a = x + 0x7f;
+	b = x + (~0x80 + 1);
+
+	clamp_a = a & ~(a >> 31);
+	clamp_b = (b & (b >> 31)) + 0xff;
+	x = (sign & clamp_a) | (~sign & clamp_b);
+
+	return x << 23;
 }
